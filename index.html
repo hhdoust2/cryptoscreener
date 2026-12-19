@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>اسکن و اندیکاتور — نسخهٔ وب (دیتای بایننس)</title>
+<meta name="description" content="اسکن دستی و شرط سفارشی NobitexTrader روی دیتای بایننس، برای اجرا روی GitHub و Vercel">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="topbar">
+  <div>
+    <h1>اسکن و اندیکاتور <span class="ver">وب v1.1.0</span></h1>
+    <p class="subtitle">همان موتور شرط و اندیکاتورهای NobitexTrader v5.8 — با دیتای بایننس و اسکرینر جفت‌های USDT</p>
+  </div>
+  <div class="clock" id="clock">—</div>
+</header>
+
+<nav class="tabs" role="tablist">
+  <button class="tab active" data-tab="scan">اسکن دستی</button>
+  <button class="tab" data-tab="conditions">شرط سفارشی و پروفایل‌ها</button>
+  <button class="tab" data-tab="indicators">اندیکاتورها</button>
+  <button class="tab" data-tab="settings">تنظیمات و راهنما</button>
+</nav>
+
+<main>
+  <!-- ─── اسکن دستی ─── -->
+  <section id="tab-scan" class="tabpage active">
+    <div class="card">
+      <h2>اجرای اسکن</h2>
+      <div class="grid controls">
+        <label>پروفایل شرط
+          <select id="scanProfile"></select>
+        </label>
+        <label>دامنهٔ اسکن
+          <select id="scanScope">
+            <option value="screener">اسکرینر جفت‌های USDT بایننس (برتر حجمی)</option>
+            <option value="all">همهٔ لیست برنامه (اسکنر + دستی)</option>
+            <option value="scanner">فقط اسکنر (۸ ارز)</option>
+            <option value="manual">فقط لیست دستی من</option>
+            <option value="custom">ارزهای فیلد زیر (با کاما)</option>
+          </select>
+        </label>
+        <label id="screenerCountWrap">تعداد ارزهای اسکرینر
+          <select id="screenerCount">
+            <option value="50">۵۰ ارز برتر</option>
+            <option value="100">۱۰۰ ارز برتر</option>
+            <option value="200" selected>۲۰۰ ارز برتر</option>
+            <option value="300">۳۰۰ ارز برتر</option>
+          </select>
+        </label>
+        <label id="customSymbolsWrap" class="hidden">ارزها (با کاما)
+          <input id="customSymbols" type="text" dir="ltr" placeholder="BTC, ETH, CRV">
+        </label>
+        <label>تایم‌فریم
+          <select id="scanTf">
+            <option value="15m">۱۵ دقیقه</option>
+            <option value="30m">۳۰ دقیقه</option>
+            <option value="1h">۱ ساعت</option>
+            <option value="4h">۴ ساعت</option>
+            <option value="1D" selected>روزانه</option>
+          </select>
+        </label>
+        <label>حالت کندل
+          <select id="scanCandleMode">
+            <option value="closed" selected>کندل بسته</option>
+            <option value="live">لحظه‌ای (کندل جاری)</option>
+          </select>
+        </label>
+        <div class="actions">
+          <button id="runScan" class="primary">▶ اجرای اسکن</button>
+          <button id="stopScan" class="danger hidden">■ توقف</button>
+          <span id="scanProgress" class="progress"></span>
+        </div>
+      </div>
+      <div class="progresswrap hidden" id="scanProgressWrap"><div class="progressbar" id="scanProgressBar"></div></div>
+      <p class="sentence" id="scanSentence"></p>
+      <p class="hint">اسکن فقط مشاهده است: هیچ موقعیتی باز نمی‌کند و برای دیدنش بک‌تست لازم نیست. تایم‌فریم و حالت کندل از پروفایل پر می‌شوند و در همین اسکن قابل تغییرند. در اسکرینر، جفت‌های اسپات USDT بایننس با حجم ۲۴ ساعته رتبه‌بندی می‌شوند و شرط‌های پروفایل روی ارزهای برتر اجرا می‌شود (استیبل‌کوین، سهام توکنی و توکن اهرمی حذف‌اند).</p>
+    </div>
+
+    <div class="card hidden" id="scanResultCard">
+      <div class="result-head">
+        <h2>نتیجهٔ اسکن</h2>
+        <div class="actions">
+          <button id="dlCsv">دانلود CSV</button>
+          <button id="dlHtml">دانلود گزارش HTML</button>
+        </div>
+      </div>
+      <div class="chips" id="scanChips"></div>
+      <div class="filterrow">
+        <label class="row"><input type="checkbox" id="filterMatched"> فقط مطابق‌ها</label>
+        <label>جستجو<input id="filterSearch" type="text" dir="ltr" placeholder="BTC"></label>
+        <label>مرتب‌سازی
+          <select id="filterSort">
+            <option value="default">مطابق‌ها اول</option>
+            <option value="rank">رتبهٔ حجمی</option>
+            <option value="volume">حجم ۲۴ساعته</option>
+            <option value="change24h">تغییر ۲۴ساعته</option>
+            <option value="passed">شرط برقرار</option>
+          </select>
+        </label>
+        <span id="filterCount" class="progress"></span>
+      </div>
+      <div class="tablewrap">
+        <table id="scanTable"></table>
+      </div>
+      <p class="hint">روی هر ردیف بزن تا دلیل هر شرط برای آن ارز را ببینی. مطابق‌ها اول و سبزند؛ هر اندیکاتور ستون خودش را دارد (اسم بالا، مقدار زیر آن). دکمهٔ «نمودار» ارز را در تب اندیکاتورها باز می‌کند.</p>
+      <div id="scanDetail" class="detail hidden"></div>
+    </div>
+  </section>
+
+  <!-- ─── شرط سفارشی ─── -->
+  <section id="tab-conditions" class="tabpage">
+    <div class="card">
+      <h2>پروفایل‌های شرط</h2>
+      <div class="grid controls">
+        <label>پروفایل
+          <select id="profileSelect"></select>
+        </label>
+        <div class="actions wrap">
+          <button id="profileNew">پروفایل جدید</button>
+          <button id="profileCopy">کپی</button>
+          <button id="profileRename">تغییر نام</button>
+          <button id="profileDelete" class="danger">حذف</button>
+        </div>
+      </div>
+      <div class="grid controls">
+        <label>حالت شرط
+          <select id="condMode">
+            <option value="combined">ترکیبی (چند شرط)</option>
+            <option value="single">تک‌اندیکاتور (فقط شرط اول)</option>
+          </select>
+        </label>
+        <label>تایم‌فریم پروفایل
+          <select id="condTf">
+            <option value="15m">۱۵ دقیقه</option>
+            <option value="30m">۳۰ دقیقه</option>
+            <option value="1h">۱ ساعت</option>
+            <option value="4h">۴ ساعت</option>
+            <option value="1D">روزانه</option>
+          </select>
+        </label>
+        <label>حالت کندل پروفایل
+          <select id="condCandleMode">
+            <option value="closed">کندل بسته</option>
+            <option value="live">لحظه‌ای (کندل جاری)</option>
+          </select>
+        </label>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>شرط‌ها</h2>
+      <p class="hint">هر شرط یعنی «سمت چپ + عملگر + سمت راست». پارامتر کنار خود اندیکاتور است؛ پارامتر مشترک خانواده‌ها (مثل دورهٔ RSI در RSI_MA) یک‌بار نشان داده می‌شود و دو طرف را همگام می‌کند.</p>
+      <div id="condList" class="condlist"></div>
+      <div class="actions">
+        <button id="condAdd">+ افزودن شرط</button>
+        <button id="condSave" class="primary">ذخیرهٔ پروفایل</button>
+        <button id="condScanNow">ذخیره و اسکن با همین شرط‌ها</button>
+        <span id="condDirty" class="progress"></span>
+      </div>
+      <p class="sentence" id="condSentence"></p>
+      <ul id="condErrors" class="errors"></ul>
+    </div>
+  </section>
+
+  <!-- ─── اندیکاتورها ─── -->
+  <section id="tab-indicators" class="tabpage">
+    <div class="card">
+      <h2>مقدار اندیکاتورها</h2>
+      <div class="grid controls">
+        <label>ارز
+          <select id="indSymbol"></select>
+        </label>
+        <label>ارز دلخواه (اختیاری)
+          <input id="indSymbolCustom" type="text" dir="ltr" placeholder="مثلاً SOL">
+        </label>
+        <label>تایم‌فریم
+          <select id="indTf">
+            <option value="15m">۱۵ دقیقه</option>
+            <option value="30m">۳۰ دقیقه</option>
+            <option value="1h">۱ ساعت</option>
+            <option value="4h">۴ ساعت</option>
+            <option value="1D" selected>روزانه</option>
+          </select>
+        </label>
+        <label>حالت کندل
+          <select id="indCandleMode">
+            <option value="closed" selected>کندل بسته</option>
+            <option value="live">لحظه‌ای (کندل جاری)</option>
+          </select>
+        </label>
+        <div class="actions">
+          <button id="indLoad" class="primary">بارگذاری</button>
+          <span id="indProgress" class="progress"></span>
+        </div>
+      </div>
+      <div class="chips" id="indChips"></div>
+      <div class="overlay-toggles">
+        <label><input type="checkbox" id="ovEma20" checked> EMA20</label>
+        <label><input type="checkbox" id="ovEma50" checked> EMA50</label>
+        <label><input type="checkbox" id="ovBb"> بولینگر</label>
+        <label><input type="checkbox" id="ovDc"> دونچین</label>
+      </div>
+      <canvas id="indChart" class="chart"></canvas>
+      <div class="tablewrap">
+        <table id="indTable"></table>
+      </div>
+    </div>
+  </section>
+
+  <!-- ─── تنظیمات و راهنما ─── -->
+  <section id="tab-settings" class="tabpage">
+    <div class="card">
+      <h2>لیست دستی ارزها</h2>
+      <p class="hint">این لیست در دامنهٔ «فقط لیست دستی من» و «همهٔ لیست برنامه» استفاده می‌شود. هر ارز در یک خط یا با کاما.</p>
+      <textarea id="manualSymbols" rows="3" dir="ltr"></textarea>
+      <div class="actions">
+        <button id="manualSave" class="primary">ذخیرهٔ لیست دستی</button>
+        <span id="manualMsg" class="progress"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>پشتیبان پروفایل‌ها</h2>
+      <p class="hint">پروفایل‌ها در مرورگر همین دستگاه ذخیره می‌شوند (localStorage). برای انتقال به دستگاه دیگر، فایل پشتیبان بگیر و آنجا وارد کن.</p>
+      <div class="actions wrap">
+        <button id="backupDl">دانلود پشتیبان (JSON)</button>
+        <label class="filebtn">وارد کردن پشتیبان<input id="backupFile" type="file" accept=".json,application/json" hidden></label>
+        <span id="backupMsg" class="progress"></span>
+      </div>
+    </div>
+    <div class="card">
+      <h2>راهنما</h2>
+      <ul class="help">
+        <li><b>منبع داده:</b> کندل‌ها از Binance می‌آیند، از مسیر پروکسی همین سایت (<span dir="ltr">/api/klines</span>) تا محدودیت منطقه‌ای بایننس (خطای 451) پیش نیاید. قیمت‌ها USDT بایننس‌اند، نه نوبیتکس؛ برای اسکن و مشاهدهٔ شرط‌ها طراحی شده، نه برای سفارش‌گذاری.</li>
+        <li><b>PEPE:</b> در نوبیتکس بازار 1M_PEPE است (یک میلیون برابر)؛ در بایننس PEPEUSDT هست و همین استفاده می‌شود — اندیکاتورها نسبی‌اند و نتیجهٔ شرط‌ها یکسان می‌ماند، فقط مقیاس قیمت فرق دارد.</li>
+        <li><b>کندل بسته / لحظه‌ای:</b> در حالت «کندل بسته» فقط کندل‌های تمام‌شده مبنا هستند (مثل پیپر)؛ در حالت «لحظه‌ای» کندل جاری هم حساب می‌شود و مقدارها تا بسته‌شدن کندل می‌توانند عوض شوند.</li>
+        <li><b>کراس:</b> «کراس به بالا» یعنی در کندل قبلی چپ ≤ راست بوده و حالا چپ &gt; راست شده؛ بالای بودنِ صرف کراس تازه نیست.</li>
+        <li><b>دونچین و سقف/کف دورهٔ قبل:</b> پنجره‌شان دورهٔ قبل از کندل جاری است تا «قیمت کراس به بالا از سقف دونچین» بریک‌اوت واقعی باشد.</li>
+        <li><b>اسکن:</b> مطابق‌ها اول و سبز می‌آیند. ستون‌های بعد از «شرط برقرار» مقدار هر اندیکاتورِ شرط‌هاست؛ «—» یعنی دادهٔ کافی برای آن اندیکاتور نبوده است.</li>
+        <li><b>اسکرینر:</b> مثل اسکرینر تریدینگ‌ویو: اول جفت‌های اسپات USDT بایننس با حجم ۲۴ ساعته رتبه‌بندی می‌شوند (۵۰/۱۰۰/۲۰۰/۳۰۰ ارز برتر)، بعد شرط‌های پروفایل انتخابی روی همان‌ها اجرا می‌شود. استیبل‌کوین‌ها (USDC و مانند آن)، سهام توکنی بایننس (مثل NVDAB) و توکن‌های اهرمی از رتبه‌بندی حذف‌اند تا «۲۰۰ ارز برتر» یعنی ۲۰۰ ارز واقعی. اسکن ۲۰۰ ارز حدود نیم دقیقه طول می‌کشد؛ پیشرفت زنده نشان داده می‌شود و با دکمهٔ «توقف» می‌توانی وسط کار نگهش داری (نتیجهٔ همان بخش بررسی‌شده می‌ماند). در جدول نتیجه «رتبهٔ حجمی» ۱ یعنی پرحجم‌ترین جفت USDT؛ با فیلتر «فقط مطابق‌ها»، جستجو و مرتب‌سازی (رتبه/حجم/تغییر/شرط برقرار) می‌توانی جدول را باریک کنی.</li>
+        <li><b>اجرا روی GitHub و Vercel:</b> کل پوشه را در یک ریپوی GitHub بگذار و در Vercel همان ریپو را Import کن؛ تنظیم خاصی لازم نیست (فایل‌های استاتیک + پوشهٔ api خودکار شناخته می‌شوند). جزئیات در README_FA.md.</li>
+      </ul>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <p>اسکن فقط مشاهده است و هیچ سفارشی ثبت نمی‌کند. داده: Binance — محاسبات با همان ریاضیات NobitexTrader v5.8 (تست برابری در پوشهٔ tests).</p>
+</footer>
+
+<script src="js/indicators.js"></script>
+<script src="js/conditions.js"></script>
+<script src="js/scan.js"></script>
+<script src="js/profiles.js"></script>
+<script src="js/report.js"></script>
+<script src="js/chart.js"></script>
+<script src="js/app.js"></script>
+</body>
+</html>
