@@ -78,6 +78,49 @@ test('scanSymbols sorts matched first and survives one bad symbol', async () => 
   assert.ok(result.sentence.startsWith('ورود وقتی:'));
 });
 
+test('BB and Donchian columns are always present (v1.4.0)', () => {
+  const scanSymbol = ctx.$('scanSymbol');
+  const indicatorColumns = ctx.$('indicatorColumns');
+  const rs = {
+    mode: 'combined', logic: 'AND', timeframe: '1D', candle_mode: 'live',
+    conditions: [
+      { left: { kind: 'indicator', name: 'RSI', params: { period: 14 } }, op: 'gt', right: { kind: 'number', value: 50 } },
+    ],
+  };
+  const last = candles[candles.length - 1];
+  const row = scanSymbol('BTCUSDT', candles, rs, '1D', 'live', 123.4, last.t + 90000);
+  const cols = indicatorColumns([row]);
+  const ALWAYS = ['BB_UPPER(20,2)', 'BB_MID(20)', 'BB_LOWER(20,2)', 'BB_WIDTH٪(20,2)',
+    'DONCHIAN_UPPER(20)', 'DONCHIAN_BASIS(20)', 'DONCHIAN_LOWER(20)', 'DONCHIAN_WIDTH٪(20)'];
+  ALWAYS.forEach(label => assert.ok(cols.includes(label), label + ' missing in ' + cols.join(',')));
+  assert.equal(cols[cols.length - 1], 'ATR٪(14)');
+  // Values match the indicator library's last-bar values.
+  const closes = candles.map(c => c.c);
+  const [, bbUp] = ctx.$('bollinger')(closes, 20, 2.0);
+  const [dcUp] = ctx.$('donchian')(candles, 20);
+  assert.ok(Math.abs(row.values['BB_UPPER(20,2)'] - bbUp[bbUp.length - 1]) < 1e-9);
+  assert.ok(Math.abs(row.values['DONCHIAN_UPPER(20)'] - dcUp[dcUp.length - 1]) < 1e-9);
+});
+
+test('same-period BB/Donchian condition does not duplicate its column', () => {
+  const scanSymbol = ctx.$('scanSymbol');
+  const indicatorColumns = ctx.$('indicatorColumns');
+  const rs = {
+    mode: 'combined', logic: 'AND', timeframe: '1D', candle_mode: 'live',
+    conditions: [
+      { left: { kind: 'price', field: 'close' }, op: 'crosses_above', right: { kind: 'indicator', name: 'DONCHIAN_UPPER', params: { period: 20 } } },
+      { left: { kind: 'indicator', name: 'BB_UPPER', params: { period: 30, k: 2.0 } }, op: 'gt', right: { kind: 'price', field: 'close' }, join: 'AND' },
+    ],
+  };
+  const last = candles[candles.length - 1];
+  const row = scanSymbol('BTCUSDT', candles, rs, '1D', 'live', null, last.t + 90000);
+  const cols = indicatorColumns([row]);
+  assert.equal(cols.filter(c => c === 'DONCHIAN_UPPER(20)').length, 1);
+  assert.ok(cols.includes('BB_UPPER(30,2)')); // the profile's own period
+  assert.ok(cols.includes('BB_UPPER(20,2)')); // the always-on default
+  assert.ok(!cols.some(c => c.includes('دونچین')), 'no Persian Donchian header: ' + cols.join(','));
+});
+
 test('CSV and HTML exports carry per-indicator columns', async () => {
   const scanSymbols = ctx.$('scanSymbols');
   const result = await scanSymbols(fx.rulesets.roc_above_own_ma, ['BTCUSDT'], '1D', 'live', async () => candles, async () => 1);
@@ -86,10 +129,14 @@ test('CSV and HTML exports carry per-indicator columns', async () => {
   assert.ok(csv.startsWith('﻿symbol,rank,matched,price'));
   assert.ok(csv.includes('volume24h_usdt'));
   assert.ok(csv.includes('ROC(30)'));
+  assert.ok(csv.includes('BB_UPPER(20,2)'));
+  assert.ok(csv.includes('DONCHIAN_WIDTH٪(20)'));
   assert.ok(csv.includes('BTCUSDT,,yes'));
   const html = ctx.$('scanHtmlReport')(result);
   assert.ok(html.includes('dir="rtl"'));
   assert.ok(html.includes('ROC(30)'));
+  assert.ok(html.includes('<th>BB_UPPER(20,2)</th>'));
+  assert.ok(html.includes('<th>DONCHIAN_BASIS(20)</th>'));
   assert.ok(html.includes('پروفایل اصلی'));
   assert.ok(html.includes('✓ مطابق'));
 });

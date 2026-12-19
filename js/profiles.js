@@ -1,12 +1,13 @@
 // js/profiles.js — پروفایل‌های نام‌دار شرط سفارشی (معادل core/profiles.py از v5.8، ذخیره در localStorage مرورگر)
-// هر پروفایل: شرط‌ها + حالت (تک/ترکیبی) + تایم‌فریم + حالت کندل. اسکن دستی پروفایل را از فهرست انتخاب می‌کند.
+// هر پروفایل فقط شرط‌هاست + حالت (تک/ترکیبی). تایم‌فریم و حالت کندل تنظیمِ اسکن‌اند
+// (v1.3.0): موقع اسکن انتخاب می‌شوند و آخرین انتخاب اسکن ذخیره می‌شود، نه داخل پروفایل.
 
 const PROFILES_KEY = 'nobitex_scan_profiles_v1';
 const DEFAULT_PROFILE_NAME = 'پروفایل اصلی';
 
 function defaultRuleset() {
   return {
-    mode: 'combined', logic: 'AND', timeframe: '1D', candle_mode: 'closed',
+    mode: 'combined', logic: 'AND',
     conditions: [
       { left: { kind: 'indicator', name: 'RSI', params: { period: 14 } }, op: 'crosses_above', right: { kind: 'number', value: 50 } },
       { left: { kind: 'price', field: 'close' }, op: 'gt', right: { kind: 'ema', period: 20 }, join: 'AND' },
@@ -27,6 +28,11 @@ function _storage() {
   return null;
 }
 
+function _stripScanContext(ruleset) {
+  if (ruleset) { delete ruleset.timeframe; delete ruleset.candle_mode; }
+  return ruleset;
+}
+
 function _loadState(storage) {
   const store = storage || _storage();
   let state = null;
@@ -38,6 +44,8 @@ function _loadState(storage) {
     state = {
       profiles: [{ id, name: DEFAULT_PROFILE_NAME, ruleset: defaultRuleset() }],
       scan_profile_id: id,
+      scan_timeframe: '1D',
+      scan_candle_mode: 'closed',
       manual_symbols: MANUAL_SYMBOLS.slice(),
       indicator_symbol: 'BTCUSDT',
       indicator_timeframe: '1D',
@@ -45,7 +53,43 @@ function _loadState(storage) {
     };
     _saveState(state, store);
   }
+  // v1.3.0 migration: timeframe/candle mode used to live inside each
+  // profile. They are scan settings now: the scan profile's old values
+  // become the first scan defaults, then the fields leave every profile.
+  let changed = false;
+  const scanProf = state.profiles.find(p => p.id === state.scan_profile_id) || state.profiles[0];
+  if (!state.scan_timeframe) {
+    state.scan_timeframe = (scanProf.ruleset && scanProf.ruleset.timeframe) || '1D';
+    changed = true;
+  }
+  if (!state.scan_candle_mode) {
+    state.scan_candle_mode = (scanProf.ruleset && scanProf.ruleset.candle_mode) || 'closed';
+    changed = true;
+  }
+  state.profiles.forEach(p => {
+    if (p.ruleset && ('timeframe' in p.ruleset || 'candle_mode' in p.ruleset)) {
+      _stripScanContext(p.ruleset);
+      changed = true;
+    }
+  });
+  if (changed) _saveState(state, store);
   return state;
+}
+
+function getScanSettings(storage) {
+  const state = _loadState(storage);
+  return {
+    timeframe: state.scan_timeframe || '1D',
+    candle_mode: state.scan_candle_mode || 'closed',
+  };
+}
+
+function setScanSettings(storage, timeframe, candleMode) {
+  const state = _loadState(storage);
+  if (timeframe) state.scan_timeframe = timeframe;
+  if (candleMode) state.scan_candle_mode = candleMode;
+  _saveState(state, storage);
+  return getScanSettings(storage);
 }
 
 function _saveState(state, storage) {
@@ -98,7 +142,7 @@ function addProfile(storage, name, baseRuleset) {
   const clean = _checkName(storage, name);
   const profile = {
     id: _newProfileId(), name: clean,
-    ruleset: JSON.parse(JSON.stringify(baseRuleset || defaultRuleset())),
+    ruleset: _stripScanContext(JSON.parse(JSON.stringify(baseRuleset || defaultRuleset()))),
   };
   state.profiles.push(profile);
   _saveState(state, storage);
@@ -140,7 +184,7 @@ function saveProfileRuleset(storage, profileId, ruleset) {
   const state = _loadState(storage);
   const profile = state.profiles.find(p => p.id === profileId);
   if (!profile) throw new Error('پروفایل پیدا نشد.');
-  const clean = JSON.parse(JSON.stringify(ruleset || {}));
+  const clean = _stripScanContext(JSON.parse(JSON.stringify(ruleset || {})));
   clean.conditions = (clean.conditions || []).map(c => unifyConditionSharedParams(c));
   profile.ruleset = clean;
   _saveState(state, storage);
@@ -181,5 +225,11 @@ function importProfilesJson(storage, text) {
   if (!parsed.profiles.some(p => p.id === parsed.scan_profile_id)) {
     parsed.scan_profile_id = parsed.profiles[0].id;
   }
+  // Old backups carry timeframe/candle_mode inside profiles: keep them
+  // only as the scan defaults, then strip them from the profiles.
+  const scanProf = parsed.profiles.find(p => p.id === parsed.scan_profile_id) || parsed.profiles[0];
+  if (!parsed.scan_timeframe) parsed.scan_timeframe = (scanProf.ruleset && scanProf.ruleset.timeframe) || '1D';
+  if (!parsed.scan_candle_mode) parsed.scan_candle_mode = (scanProf.ruleset && scanProf.ruleset.candle_mode) || 'closed';
+  parsed.profiles.forEach(p => _stripScanContext(p.ruleset));
   return _saveState(parsed, storage);
 }

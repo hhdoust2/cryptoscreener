@@ -112,6 +112,42 @@ function tehranStr(ts) {
     + ' ' + pad(d.getUTCHours()) + ':' + pad(d.getUTCMinutes()) + ' تهران';
 }
 
+// سرستون جدول اسکن برای یک عملوند: BB و دونچین سرستون لاتین می‌گیرند
+// (BB_UPPER(20,2)، DONCHIAN_BASIS(20)، BB_WIDTH٪(20,2)...) تا جدول مثل
+// تریدینگ‌ویو خوانا باشد و با ستون‌های همیشگی پایین تکراری نشود؛
+// بقیهٔ عملوندها همان برچسب describeOperand را نگه می‌دارند.
+function tableLabel(spec) {
+  if (spec && spec.kind === 'indicator') {
+    const name = String(spec.name || '').toUpperCase();
+    if (name.startsWith('BB_') || name.startsWith('DONCHIAN_')) {
+      const txt = _paramText(name, normalizeParams(name, spec));
+      const head = name + (name.endsWith('_WIDTH') ? '٪' : '');
+      return txt ? head + '(' + txt + ')' : head;
+    }
+  }
+  return describeOperand(spec);
+}
+
+// ستون‌های همیشگی جدول اسکن (v1.4.0): باندهای بولینگر + کانال دونچین
+// با دوره‌های پیش‌فرض (BB=20، K=2، دونچین=20) روی کندل‌های همین اسکن —
+// همان سری‌هایی که موتور شرط حساب می‌کند (دونچین با پنجرهٔ دورهٔ قبل).
+function alwaysBbDonchianValues(candles) {
+  const closes = candles.map(c => c.c);
+  const [bbMid, bbUp, bbLo, _bbPb, bbBw] = bollinger(closes, 20, 2.0);
+  const [dcUp, dcLo, dcBasis, dcWidth] = donchian(candles, 20);
+  const last = s => (s.length ? s[s.length - 1] : null);
+  return {
+    'BB_UPPER(20,2)': last(bbUp),
+    'BB_MID(20)': last(bbMid),
+    'BB_LOWER(20,2)': last(bbLo),
+    'BB_WIDTH٪(20,2)': last(bbBw),
+    'DONCHIAN_UPPER(20)': last(dcUp),
+    'DONCHIAN_BASIS(20)': last(dcBasis),
+    'DONCHIAN_LOWER(20)': last(dcLo),
+    'DONCHIAN_WIDTH٪(20)': last(dcWidth),
+  };
+}
+
 function indicatorValues(ruleset, details, candles) {
   const values = {};
   const conds = effectiveConditions(ruleset);
@@ -120,10 +156,16 @@ function indicatorValues(ruleset, details, candles) {
     [['left', 'left_now'], ['right', 'right_now']].forEach(([side, key]) => {
       const spec = cond[side] || {};
       if (spec.kind === 'number') return;
-      const label = describeOperand(spec);
+      const label = tableLabel(spec);
       if (!(label in values)) values[label] = det[key] === undefined ? null : det[key];
     });
   });
+  try {
+    const always = alwaysBbDonchianValues(candles);
+    Object.keys(always).forEach(label => {
+      if (!(label in values)) values[label] = always[label];
+    });
+  } catch (e) { /* ستون‌های همیشگی مشاهده‌ای‌اند؛ اسکن را نمی‌کشند */ }
   try {
     const ap = atrPct(candles, 14);
     values['ATR٪(14)'] = ap.length ? ap[ap.length - 1] : null;
@@ -267,7 +309,9 @@ function indicatorColumns(rows) {
   return cols;
 }
 
-const _PRICE_LABEL_PREFIXES = ['قیمت', 'سقف', 'کف', 'خط وسط دونچین', 'EMA(', 'SMA('];
+const _PRICE_LABEL_PREFIXES = ['قیمت', 'سقف', 'کف', 'خط وسط دونچین', 'EMA(', 'SMA(',
+  'BB_UPPER(', 'BB_MID(', 'BB_LOWER(',
+  'DONCHIAN_UPPER(', 'DONCHIAN_BASIS(', 'DONCHIAN_LOWER('];
 
 function fmtIndicatorValue(label, v) {
   if (v === null || v === undefined) return '—';

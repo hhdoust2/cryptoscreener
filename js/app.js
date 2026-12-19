@@ -120,13 +120,22 @@ function refreshProfileSelects() {
   }
 }
 
+// تایم‌فریم و حالت کندل تنظیم اسکن‌اند، نه پروفایل (v1.3.0): انتخاب
+// پروفایل آن‌ها را عوض نمی‌کند؛ آخرین انتخاب اسکن از ذخیره برمی‌گردد.
+function initScanSettings() {
+  const s = getScanSettings();
+  $('scanTf').value = s.timeframe;
+  $('scanCandleMode').value = s.candle_mode;
+}
+
 function syncScanFromProfile() {
   const profile = getProfile(null, $('scanProfile').value) || scanProfile();
   const rs = profile.ruleset || {};
-  $('scanTf').value = rs.timeframe || '1D';
-  $('scanCandleMode').value = rs.candle_mode || 'closed';
   $('scanSentence').textContent = 'پروفایل «' + profile.name + '» — ' + describeRulesetSentence(rs);
 }
+
+$('scanTf').addEventListener('change', () => setScanSettings(null, $('scanTf').value, null));
+$('scanCandleMode').addEventListener('change', () => setScanSettings(null, null, $('scanCandleMode').value));
 
 $('scanProfile').addEventListener('change', () => {
   setScanProfile(null, $('scanProfile').value);
@@ -164,6 +173,7 @@ async function runScan() {
     ruleset.profile_name = profile.name;
     const timeframe = $('scanTf').value;
     const candleMode = $('scanCandleMode').value;
+    setScanSettings(null, timeframe, candleMode);
     const errs = validateRuleset(ruleset);
     if (errs.length) throw new Error('شرط‌های پروفایل «' + profile.name + '» معتبر نیستند:\n' + errs.join('\n'));
 
@@ -379,8 +389,6 @@ function loadEditing(profileId) {
   editingDirty = false;
   $('profileSelect').value = profile.id;
   $('condMode').value = editingRuleset.mode || 'combined';
-  $('condTf').value = editingRuleset.timeframe || '1D';
-  $('condCandleMode').value = editingRuleset.candle_mode || 'closed';
   renderCondList();
   updateCondPreview();
 }
@@ -401,8 +409,9 @@ function updateCondPreview() {
 
 function syncRulesetMeta() {
   editingRuleset.mode = $('condMode').value;
-  editingRuleset.timeframe = $('condTf').value;
-  editingRuleset.candle_mode = $('condCandleMode').value;
+  // پروفایل فقط شرط‌هاست؛ تایم‌فریم و حالت کندل در تب اسکن انتخاب می‌شوند.
+  delete editingRuleset.timeframe;
+  delete editingRuleset.candle_mode;
   if (!editingRuleset.logic) editingRuleset.logic = 'AND';
 }
 
@@ -567,7 +576,7 @@ $('condAdd').addEventListener('click', () => {
   markDirty();
   $('condList').scrollTop = $('condList').scrollHeight;
 });
-['condMode', 'condTf', 'condCandleMode'].forEach(id => $(id).addEventListener('change', markDirty));
+['condMode'].forEach(id => $(id).addEventListener('change', markDirty));
 
 function saveEditing() {
   syncRulesetMeta();
@@ -746,6 +755,7 @@ $('backupFile').addEventListener('change', async e => {
     const text = await file.text();
     importProfilesJson(null, text);
     refreshProfileSelects();
+    initScanSettings();
     loadEditing(scanProfile().id);
     syncScanFromProfile();
     refreshManualBox();
@@ -762,6 +772,7 @@ $('backupFile').addEventListener('change', async e => {
 // ─── شروع ───────────────────────────────────────────────────────────────────
 setScreenerRanking(screenerRanking);
 refreshProfileSelects();
+initScanSettings();
 syncScanFromProfile();
 loadEditing(scanProfile().id);
 refreshManualBox();

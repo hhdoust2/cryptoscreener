@@ -54,7 +54,34 @@ test('profiles: save ruleset unifies shared params and persists', () => {
   assert.equal(saved.conditions[0].right.params.fast, 8);
   assert.equal(saved.conditions[0].right.params.slow, 21);
   assert.equal(saved.conditions[0].right.params.signal, 5);
-  assert.equal(saved.timeframe, '4h');
+  // v1.3.0: timeframe/candle mode are scan settings, never profile fields.
+  assert.equal(saved.timeframe, undefined);
+  assert.equal(saved.candle_mode, undefined);
+});
+
+test('profiles: scan settings persist and old profile timeframe migrates', () => {
+  const s = memStorage();
+  // Pre-v1.3.0 stored state: timeframe/candle_mode inside the profile.
+  s.setItem('nobitex_scan_profiles_v1', JSON.stringify({
+    profiles: [{
+      id: 'old1', name: 'قدیمی',
+      ruleset: {
+        mode: 'combined', logic: 'AND', timeframe: '4h', candle_mode: 'live',
+        conditions: [{ left: { kind: 'indicator', name: 'RSI', params: { period: 14 } }, op: 'gt', right: { kind: 'number', value: 50 } }],
+      },
+    }],
+    scan_profile_id: 'old1',
+  }));
+  const migrated = ctx.$('listProfiles')(s)[0];
+  assert.equal(migrated.ruleset.timeframe, undefined);
+  assert.equal(migrated.ruleset.candle_mode, undefined);
+  assert.equal(ctx.$('getScanSettings')(s).timeframe, '4h');
+  assert.equal(ctx.$('getScanSettings')(s).candle_mode, 'live');
+  ctx.$('setScanSettings')(s, '1h', 'closed');
+  assert.equal(ctx.$('getScanSettings')(s).timeframe, '1h');
+  assert.equal(ctx.$('getScanSettings')(s).candle_mode, 'closed');
+  // Changing scan settings never touches the profile.
+  assert.equal(ctx.$('listProfiles')(s)[0].ruleset.timeframe, undefined);
 });
 
 test('profiles: export/import round-trip and bad file rejection', () => {
