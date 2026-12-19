@@ -36,10 +36,35 @@ async function fetchTickers(symbols) {
   return fetchJson('/api/tickers?symbols=' + encodeURIComponent(symbols.join(',')));
 }
 
-// جهان اسکرینر: جفت‌های USDT بایننس رتبه‌بندی‌شده با حجم ۲۴ ساعته (از /api/universe)
-async function fetchUniverse(limit) {
-  return fetchJson('/api/universe?limit=' + encodeURIComponent(limit));
+// جهان اسکرینر: جفت‌های USDT بایننس با رتبه‌بندی انتخابی (حجم یا ارزش بازار، از /api/universe)
+async function fetchUniverse(limit, ranking) {
+  return fetchJson('/api/universe?limit=' + encodeURIComponent(limit)
+    + '&rank=' + encodeURIComponent(ranking || 'volume'));
 }
+
+// کلید انتخاب رتبه‌بندی اسکرینر (حجم ۲۴ ساعته / ارزش بازار) — انتخاب در مرورگر ذخیره می‌شود
+const RANK_STORAGE_KEY = 'nobitexScanScreenerRank';
+let screenerRanking = 'volume';
+try {
+  const savedRank = localStorage.getItem(RANK_STORAGE_KEY);
+  if (SCREENER_RANKINGS.includes(savedRank)) screenerRanking = savedRank;
+} catch (e) { /* localStorage در دسترس نیست */ }
+
+function setScreenerRanking(ranking) {
+  screenerRanking = SCREENER_RANKINGS.includes(ranking) ? ranking : 'volume';
+  document.querySelectorAll('.segbtn[data-rank]').forEach(btn => {
+    const active = btn.dataset.rank === screenerRanking;
+    btn.classList.toggle('active', active);
+    btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+  });
+  $('screenerRankHint').textContent = screenerRanking === 'mcap'
+    ? 'برترها با ارزش بازار انتخاب می‌شوند (رتبهٔ جهانی، مثل تریدینگ‌ویو).'
+    : 'برترها با حجم ۲۴ ساعتهٔ بایننس انتخاب می‌شوند.';
+  try { localStorage.setItem(RANK_STORAGE_KEY, screenerRanking); } catch (e) { /* بدون ذخیره ادامه می‌دهیم */ }
+}
+document.querySelectorAll('.segbtn[data-rank]').forEach(btn => {
+  btn.addEventListener('click', () => setScreenerRanking(btn.dataset.rank));
+});
 
 let scanStopRequested = false;
 let scanRunning = false;
@@ -110,6 +135,7 @@ $('scanProfile').addEventListener('change', () => {
 $('scanScope').addEventListener('change', () => {
   $('customSymbolsWrap').classList.toggle('hidden', $('scanScope').value !== 'custom');
   $('screenerCountWrap').classList.toggle('hidden', $('scanScope').value !== 'screener');
+  $('screenerRankWrap').classList.toggle('hidden', $('scanScope').value !== 'screener');
 });
 $('stopScan').addEventListener('click', () => {
   scanStopRequested = true;
@@ -147,11 +173,15 @@ async function runScan() {
     let tickers = {};
     if (scope === 'screener') {
       const limit = Number($('screenerCount').value) || 200;
-      $('scanProgress').textContent = 'دریافت رتبه‌بندی جفت‌های USDT بایننس…';
-      const data = await fetchUniverse(limit);
-      universe = { limit: data.limit, total: data.total, excluded: data.excluded, asof: data.asof };
+      $('scanProgress').textContent = 'دریافت رتبه‌بندی جفت‌های USDT بایننس بر اساس ' + RANK_LABELS_FA[screenerRanking] + '…';
+      const data = await fetchUniverse(limit, screenerRanking);
+      universe = {
+        limit: data.limit, total: data.total, excluded: data.excluded, asof: data.asof,
+        ranking: data.ranking || screenerRanking, source: data.source || null,
+      };
       entries = data.rows.map(r => ({
         symbol: r.symbol, rank: r.rank, price: r.price, change24h: r.change24h, volume: r.volume,
+        volumeRank: r.volumeRank, mcapRank: r.mcapRank, marketCap: r.marketCap,
       }));
       if (!entries.length) throw new Error('رتبه‌بندی اسکرینر خالی برگشت؛ دوباره تلاش کن.');
     } else {
@@ -208,6 +238,7 @@ function filteredScanRows(result) {
   const sort = $('filterSort').value;
   const num = v => (v === null || v === undefined || !Number.isFinite(Number(v)) ? -Infinity : Number(v));
   if (sort === 'rank') rows.sort((a, b) => num(a.rank) === -Infinity && num(b.rank) === -Infinity ? a.order - b.order : (num(a.rank) === -Infinity ? 1 : num(b.rank) === -Infinity ? -1 : a.rank - b.rank));
+  else if (sort === 'mcap') rows.sort((a, b) => num(b.marketCap) - num(a.marketCap));
   else if (sort === 'volume') rows.sort((a, b) => num(b.volume24h) - num(a.volume24h));
   else if (sort === 'change24h') rows.sort((a, b) => num(b.change24h) - num(a.change24h));
   else if (sort === 'passed') rows.sort((a, b) => (b.passed - a.passed) || ((a.rank || a.order) - (b.rank || b.order)));
@@ -217,12 +248,15 @@ function filteredScanRows(result) {
 function renderScanTable(result) {
   const rows = filteredScanRows(result);
   const isScreener = result.rows.some(r => r.rank !== null && r.rank !== undefined);
+  const isMcap = !!(result.universe && result.universe.ranking === 'mcap');
   $('filterCount').textContent = 'نمایش ' + rows.length + ' از ' + result.rows.length + ' ردیف';
   const indCols = indicatorColumns(result.rows);
-  const head = (isScreener
-    ? ['رتبهٔ حجمی', 'ارز', 'وضعیت', 'قیمت', 'تغییر ۲۴ساعته', 'حجم ۲۴ساعته (USDT)', 'شرط برقرار']
-    : ['ارز', 'وضعیت', 'قیمت', 'قیمت زنده', 'تغییر٪ کندل', 'تغییر ۲۴ساعته', 'شرط برقرار']).concat(indCols)
-    .map(h => '<th>' + esc(h) + '</th>').join('');
+  const headCols = (isScreener
+    ? (isMcap
+      ? ['رتبهٔ ارزش بازار', 'ارز', 'وضعیت', 'قیمت', 'تغییر ۲۴ساعته', 'ارزش بازار', 'حجم ۲۴ساعته (USDT)', 'شرط برقرار']
+      : ['رتبهٔ حجمی', 'ارز', 'وضعیت', 'قیمت', 'تغییر ۲۴ساعته', 'حجم ۲۴ساعته (USDT)', 'شرط برقرار'])
+    : ['ارز', 'وضعیت', 'قیمت', 'قیمت زنده', 'تغییر٪ کندل', 'تغییر ۲۴ساعته', 'شرط برقرار']).concat(indCols);
+  const head = headCols.map(h => '<th>' + esc(h) + '</th>').join('');
   const symbolCell = r => '<td dir="ltr"><b>' + esc(displaySymbol(r.symbol)) + '</b>'
     + '<br><button class="chartbtn" data-chart="' + esc(r.symbol) + '">نمودار</button></td>';
   const body = rows.map(r => {
@@ -230,9 +264,10 @@ function renderScanTable(result) {
     const cells = isScreener ? [
       '<td dir="ltr">' + esc(r.rank === null || r.rank === undefined ? '—' : r.rank) + '</td>',
       symbolCell(r),
-      '<td><span class="badge ' + (r.matched ? 'ok' : 'no') + '">' + (r.matched ? '✓ مطابق' : '✗ نیست') + '</span></td>',
+      '<td><span class="badge ' + (r.matched ? 'ok' : 'no') + '">' + (r.matched ? '✓ مطابق' : '✗ نیست') + '</td>',
       '<td dir="ltr">' + esc(fmtPrice(r.live_price !== null && r.live_price !== undefined ? r.live_price : r.price)) + '</td>',
       '<td>' + pctHtml(r.change24h) + '</td>',
+      ...(isMcap ? ['<td dir="ltr">' + esc(fmtMarketCap(r.marketCap)) + '</td>'] : []),
       '<td dir="ltr">' + esc(fmtVolume(r.volume24h)) + '</td>',
       '<td>' + r.passed + '/' + r.total + '</td>',
     ] : [
@@ -248,7 +283,7 @@ function renderScanTable(result) {
     return '<tr data-symbol="' + esc(r.symbol) + '" class="' + (r.matched ? 'matched' : '') + '">' + cells.join('') + '</tr>';
   }).join('');
   $('scanTable').innerHTML = '<thead><tr>' + head + '</tr></thead><tbody>'
-    + (body || '<tr><td colspan="' + (indCols.length + 7) + '">ردیفی با این فیلتر نیست.</td></tr>') + '</tbody>';
+    + (body || '<tr><td colspan="' + headCols.length + '">ردیفی با این فیلتر نیست.</td></tr>') + '</tbody>';
 
   $('scanTable').querySelectorAll('tbody tr[data-symbol]').forEach(tr => {
     tr.addEventListener('click', e => {
@@ -284,7 +319,7 @@ function renderScanResult(result) {
     '<span class="chip">ارزهای بررسی‌شده: <b>' + result.rows.length + (result.stopped ? ' از ' + result.requested : '') + '</b></span>'
     + '<span class="chip">مطابق: <b>' + result.matched.length + '</b></span>'
     + '<span class="chip">مطابق‌ها: <b dir="ltr">' + esc(matchedNames.length ? matchedNames.join(', ') : '—') + '</b></span>'
-    + (result.universe ? '<span class="chip">اسکرینر: <b>' + result.universe.limit + ' جفت USDT برتر حجمی از ' + result.universe.total + '</b></span>' : '')
+    + (result.universe ? '<span class="chip">اسکرینر: <b>' + result.universe.limit + ' جفت USDT برتر ' + (result.universe.ranking === 'mcap' ? 'ارزش بازار' : 'حجمی') + ' از ' + result.universe.total + '</b></span>' : '')
     + (result.stopped ? '<span class="chip">اسکن متوقف شد</span>' : '')
     + '<span class="chip">زمان اسکن: <b>' + esc(tehranStr(result.scanned_at)) + '</b></span>'
     + '<span class="chip">تایم‌فریم: <b>' + esc((TIMEFRAMES[result.timeframe] || {}).labelFa || result.timeframe) + '</b> — ' + (result.candle_mode === 'live' ? 'لحظه‌ای' : 'کندل بسته') + '</span>';
@@ -297,7 +332,9 @@ function renderScanDetail(r, result) {
   const modeFa = result.candle_mode === 'live' ? 'لحظه‌ای (کندل جاری)' : 'کندل بسته';
   let html = '<h3><span dir="ltr">' + esc(r.symbol) + '</span> — ' + esc(r.summary_fa) + '</h3>';
   if (r.rank !== null && r.rank !== undefined) {
-    html += '<p>رتبهٔ حجمی در جفت‌های USDT: <b dir="ltr">' + esc(r.rank) + '</b>'
+    const isMcap = !!(result.universe && result.universe.ranking === 'mcap');
+    html += '<p>' + (isMcap ? 'رتبهٔ جهانی ارزش بازار' : 'رتبهٔ حجمی در جفت‌های USDT') + ': <b dir="ltr">' + esc(r.rank) + '</b>'
+      + (isMcap ? ' — ارزش بازار: <b dir="ltr">' + esc(fmtMarketCap(r.marketCap)) + '</b>' : '')
       + ' — حجم ۲۴ساعته: <b dir="ltr">' + esc(fmtVolume(r.volume24h)) + ' USDT</b>'
       + ' — تغییر ۲۴ساعته: ' + pctHtml(r.change24h) + '</p>';
   }
@@ -723,6 +760,7 @@ $('backupFile').addEventListener('change', async e => {
 });
 
 // ─── شروع ───────────────────────────────────────────────────────────────────
+setScreenerRanking(screenerRanking);
 refreshProfileSelects();
 syncScanFromProfile();
 loadEditing(scanProfile().id);

@@ -9,7 +9,7 @@ function scanCsv(result) {
   const indCols = indicatorColumns(result.rows);
   const lines = [];
   lines.push(['symbol', 'rank', 'matched', 'price', 'live_price', 'change_pct',
-    'change24h_pct', 'volume24h_usdt',
+    'change24h_pct', 'volume24h_usdt', 'ranking', 'volume_rank', 'mcap_rank', 'market_cap_usd',
     'candle_time_tehran', 'passed', 'total'].concat(indCols)
     .concat(['explanation', 'error', 'profile_name']).map(_csvCell).join(','));
   result.rows.forEach(r => {
@@ -20,6 +20,10 @@ function scanCsv(result) {
       r.change_pct !== null && r.change_pct !== undefined ? Number(r.change_pct).toFixed(4) : '',
       r.change24h !== null && r.change24h !== undefined ? Number(r.change24h).toFixed(4) : '',
       r.volume24h === null || r.volume24h === undefined ? '' : Math.round(Number(r.volume24h)),
+      (result.universe && result.universe.ranking) || '',
+      r.volumeRank === null || r.volumeRank === undefined ? '' : r.volumeRank,
+      r.mcapRank === null || r.mcapRank === undefined ? '' : r.mcapRank,
+      r.marketCap === null || r.marketCap === undefined ? '' : Math.round(Number(r.marketCap)),
       r.candle_time ? tehranStr(r.candle_time) : '',
       r.passed, r.total,
     ].concat(indCols.map(c => (values[c] === null || values[c] === undefined ? '' : values[c])))
@@ -32,8 +36,11 @@ function scanCsv(result) {
 function universeFa(result) {
   const u = result && result.universe;
   if (!u) return '';
-  let s = 'اسکرینر: ' + u.limit + ' جفت USDT برتر حجمی ۲۴ ساعتهٔ بایننس'
-    + (u.total ? ' (از ' + u.total + ' جفت واجد شرایط؛ استیبل‌کوین، سهام توکنی و توکن اهرمی حذف شده‌اند)' : '');
+  const isMcap = u.ranking === 'mcap';
+  let s = 'اسکرینر: ' + u.limit + ' جفت USDT برتر '
+    + (isMcap ? 'ارزش بازار (رتبهٔ هر ردیف رتبهٔ جهانی ارزش بازار است)' : 'حجمی ۲۴ ساعتهٔ بایننس')
+    + (u.total ? ' (از ' + u.total + ' جفت واجد شرایط؛ استیبل‌کوین، سهام توکنی و توکن اهرمی حذف شده‌اند)' : '')
+    + (isMcap && u.source ? ' — منبع ارزش بازار: ' + (u.source === 'coingecko' ? 'CoinGecko' : 'CoinPaprika') : '');
   if (result.stopped) s += ' — اسکن با دکمهٔ توقف متوقف شد و نتیجه فقط ارزهای بررسی‌شده تا آن لحظه است';
   return s;
 }
@@ -51,7 +58,12 @@ function scanHtmlReport(result) {
   const matched = result.matched || [];
   const indCols = indicatorColumns(rows);
   const isScreener = rows.some(r => r.rank !== null && r.rank !== undefined);
-  const head = (isScreener ? ['رتبهٔ حجمی', 'ارز', 'وضعیت', 'قیمت', 'تغییر ۲۴ساعته', 'حجم ۲۴ساعته (USDT)', 'شرط برقرار']
+  const isMcap = !!(result.universe && result.universe.ranking === 'mcap');
+  const rankHead = isMcap ? 'رتبهٔ ارزش بازار' : 'رتبهٔ حجمی';
+  const head = (isScreener
+    ? (isMcap
+      ? [rankHead, 'ارز', 'وضعیت', 'قیمت', 'تغییر ۲۴ساعته', 'ارزش بازار', 'حجم ۲۴ساعته (USDT)', 'شرط برقرار']
+      : [rankHead, 'ارز', 'وضعیت', 'قیمت', 'تغییر ۲۴ساعته', 'حجم ۲۴ساعته (USDT)', 'شرط برقرار'])
     : ['ارز', 'وضعیت', 'قیمت', 'قیمت زنده', 'تغییر٪', 'شرط برقرار']).concat(indCols)
     .map(h => '<th>' + _esc(h) + '</th>').join('');
   const body = rows.map(r => {
@@ -62,6 +74,7 @@ function scanHtmlReport(result) {
       '<td><span class="badge ' + (r.matched ? 'ok' : 'no') + '">' + (r.matched ? '✓ مطابق' : '✗ نیست') + '</td>',
       '<td dir="ltr">' + _esc(fmtPrice(r.live_price !== null && r.live_price !== undefined ? r.live_price : r.price)) + '</td>',
       '<td dir="ltr">' + _esc(fmtValue(r.change24h, 2)) + '</td>',
+      ...(isMcap ? ['<td dir="ltr">' + _esc(fmtMarketCap(r.marketCap)) + '</td>'] : []),
       '<td dir="ltr">' + _esc(fmtVolume(r.volume24h)) + '</td>',
       '<td>' + r.passed + '/' + r.total + '</td>',
     ] : [
@@ -77,6 +90,11 @@ function scanHtmlReport(result) {
   }).join('\n');
   const details = rows.map(r => {
     const items = [];
+    if (r.rank !== null && r.rank !== undefined) {
+      items.push('<li>' + _esc(rankHead) + ': <span dir="ltr">' + _esc(r.rank) + '</span>'
+        + (isMcap ? ' — ارزش بازار: <span dir="ltr">' + _esc(fmtMarketCap(r.marketCap)) + '</span>' : '')
+        + ' — حجم ۲۴ساعته: <span dir="ltr">' + _esc(fmtVolume(r.volume24h)) + ' USDT</span></li>');
+    }
     if (r.candle_time) {
       items.push('<li>مبنای محاسبه: کندل ' + _esc(tehranStr(r.candle_time)) + ' (' + r.n_candles + ' کندل ' + _esc(tfFa) + '، ' + modeFa + ') — قیمت <span dir="ltr">' + _esc(fmtPrice(r.price)) + '</span></li>');
     }
@@ -122,7 +140,9 @@ function scanHtmlReport(result) {
     + '<section class="card"><h2>راهنمای خواندن این گزارش</h2><ul>'
     + '<li>«قیمت» بسته‌شدن کندل مبنای محاسبه است و «قیمت زنده» قیمت لحظه‌ای بازار؛ در حالت «لحظه‌ای» مقدارها تا بسته‌شدن کندل می‌توانند عوض شوند.</li>'
     + '<li>«تغییر٪» تغییر قیمت نسبت به کندل قبلی همان تایم‌فریم است.</li>'
-    + (isScreener ? '<li>«رتبهٔ حجمی» رتبهٔ ارز در جفت‌های USDT بایننس بر اساس حجم ۲۴ ساعته است (۱ یعنی پرحجم‌ترین)؛ «حجم ۲۴ساعته» همان حجم به USDT است و «تغییر ۲۴ساعته» تغییر قیمت در ۲۴ ساعت گذشته.</li>' : '')
+    + (isScreener ? (isMcap
+      ? '<li>«رتبهٔ ارزش بازار» رتبهٔ جهانی ارز بر اساس ارزش بازار است (۱ یعنی بزرگ‌ترین، بیت‌کوین)؛ انتخاب اسکرینر ارزهای برترِ جفت‌های USDT بایننس بر اساس همین ارزش بازار است. «ارزش بازار» به دلار و «حجم ۲۴ساعته» حجم بایننس به USDT است.</li>'
+      : '<li>«رتبهٔ حجمی» رتبهٔ ارز در جفت‌های USDT بایننس بر اساس حجم ۲۴ ساعته است (۱ یعنی پرحجم‌ترین)؛ «حجم ۲۴ساعته» همان حجم به USDT است و «تغییر ۲۴ساعته» تغییر قیمت در ۲۴ ساعت گذشته.</li>') : '')
     + '<li>ستون‌های بعد از «شرط برقرار» مقدار هر اندیکاتورِ شرط‌هاست: اسم اندیکاتور بالای ستون و مقدار هر ارز زیر آن؛ «—» یعنی برای آن ارز دادهٔ کافی برای آن اندیکاتور نبوده است. در جدول‌های پهن، جدول را به چپ و راست بکش تا همهٔ ستون‌ها دیده شوند.</li>'
     + '<li>در بخش «توضیح هر ارز»، هر شرط یک ردیف دارد: ✓ یعنی برقرار است و ✗ یعنی برقرار نیست؛ عددهای هر ردیف دلیلش را نشان می‌دهند.</li>'
     + '<li>اسکن فقط مشاهده است: هیچ موقعیتی باز نمی‌کند؛ فعال‌سازی همین شرط‌ها در پیپر همچنان بک‌تست می‌خواهد.</li>'

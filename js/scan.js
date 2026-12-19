@@ -17,7 +17,18 @@ const SCOPE_LABELS_FA = {
   scanner: 'فقط اسکنر (۸ ارز)',
   manual: 'فقط لیست دستی من',
   custom: 'ارزهای فیلد زیر (با کاما)',
-  screener: 'اسکرینر جفت‌های USDT بایننس (برتر حجمی ۲۴ ساعته)',
+  screener: 'اسکرینر جفت‌های USDT بایننس (برتر حجمی یا ارزش بازار)',
+};
+
+// دو رتبه‌بندی اسکرینر (کلید انتخاب در تب اسکن)
+const SCREENER_RANKINGS = ['volume', 'mcap'];
+const RANK_LABELS_FA = {
+  volume: 'حجم ۲۴ ساعتهٔ بایننس',
+  mcap: 'ارزش بازار',
+};
+const RANK_SHORT_FA = {
+  volume: 'رتبهٔ حجمی',
+  mcap: 'رتبهٔ ارزش بازار',
 };
 
 // تعدادهای مجاز اسکرینر (مثل تریدینگ‌ویو: ۵۰/۱۰۰/۲۰۰/۳۰۰ ارز برتر)
@@ -32,10 +43,17 @@ function fmtVolume(v) {
     if (s.includes('.')) s = s.replace(/0+$/, '').replace(/\.$/, '');
     return s;
   };
+  if (n >= 1e12) return trim(n / 1e12, 2) + 'T';
   if (n >= 1e9) return trim(n / 1e9, 2) + 'B';
   if (n >= 1e6) return trim(n / 1e6, 1) + 'M';
   if (n >= 1e3) return trim(n / 1e3, 1) + 'K';
   return trim(n, 0);
+}
+
+// نمایش ارزش بازار با دلار: $947.68B / $1.92T
+function fmtMarketCap(v) {
+  if (v === null || v === undefined || !Number.isFinite(Number(v))) return '—';
+  return '$' + fmtVolume(v);
 }
 
 // نرمال‌سازی نماد برای بایننس: BTC -> BTCUSDT، 1M_PEPE -> PEPEUSDT (بایننس جفت 1M_PEPE ندارد)
@@ -204,6 +222,9 @@ async function scanEntries(ruleset, entries, timeframe, candleMode, fetchCandles
       }
       row.order = entry.order;
       row.rank = entry.rank !== undefined ? entry.rank : null;
+      row.volumeRank = entry.volumeRank !== undefined ? entry.volumeRank : null;
+      row.mcapRank = entry.mcapRank !== undefined ? entry.mcapRank : null;
+      row.marketCap = entry.marketCap !== undefined ? entry.marketCap : null;
       row.volume24h = entry.volume !== undefined ? entry.volume : null;
       row.change24h = entry.change24h !== undefined ? entry.change24h : null;
       rows[idx] = row;

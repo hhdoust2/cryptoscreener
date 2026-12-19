@@ -131,6 +131,12 @@ tr.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
 .filterrow input[type="text"], .filterrow select { min-width: 150px; }
 .filterrow label.row { padding-bottom: 8px; color: var(--text); }
 button.chartbtn { padding: 2px 10px; font-size: 12.5px; }
+.rankwrap { display: flex; flex-direction: column; gap: 4px; }
+.ranklabel { font-size: 14px; color: var(--muted); }
+.seg { display: flex; background: var(--input); border: 1px solid var(--border); border-radius: 10px; padding: 3px; gap: 3px; }
+.segbtn { flex: 1; border: none; background: transparent; border-radius: 8px; padding: 7px 10px; white-space: nowrap; }
+.segbtn.active { background: var(--accent-dark); color: #dcfce7; box-shadow: inset 0 0 0 1px var(--accent); }
+.rankhint { font-size: 12.5px; color: var(--muted); }
 .detail .actions { margin-top: 10px; }
 .help li { margin-bottom: 8px; }
 footer { max-width: 1240px; margin: 0 auto; padding: 0 20px 26px; color: var(--muted); font-size: 13px; }

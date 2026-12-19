@@ -73,6 +73,55 @@ test('universe handler rejects bad limits without network', async () => {
   assert.equal(res.statusCode, 405);
 });
 
+test('buildUniverse ranks by market cap in mcap mode and excludes coins without mcap', () => {
+  const map = universeApi.marketCapMapFromList([
+    { symbol: 'BTC', marketCap: 947000000000, mcapRank: 1 },
+    { symbol: 'ETH', marketCap: 192000000000, mcapRank: 2 },
+    { symbol: 'JUP', marketCap: 500000000, mcapRank: 120 },
+    { symbol: 'JUP', marketCap: 1, mcapRank: 999 }, // نماد تکراری: اولی می‌ماند
+    // BNB عمداً نیست تا no_mcap شود
+  ]);
+  const u = universeApi.buildUniverse(EXCHANGE, TICKERS, 50, 'mcap', map);
+  assert.deepEqual(u.rows.map(r => r.symbol), ['BTCUSDT', 'ETHUSDT', 'JUPUSDT']);
+  assert.deepEqual(u.rows.map(r => r.rank), [1, 2, 120]); // رتبهٔ جهانی ارزش بازار
+  assert.equal(u.rows[0].marketCap, 947000000000);
+  assert.equal(u.rows[2].marketCap, 500000000);
+  assert.equal(u.total, 3);
+  assert.equal(u.excluded.no_mcap, 1);
+  // رتبهٔ حجمی در حالت ارزش بازار هم هست (ETH پرحجم‌ترین است)
+  assert.equal(u.rows.find(r => r.symbol === 'ETHUSDT').volumeRank, 1);
+  assert.equal(u.rows.find(r => r.symbol === 'BTCUSDT').volumeRank, 3);
+  // حد بعد از رتبه‌بندی ارزش بازار اعمال می‌شود
+  const u2 = universeApi.buildUniverse(EXCHANGE, TICKERS, 2, 'mcap', map);
+  assert.deepEqual(u2.rows.map(r => r.symbol), ['BTCUSDT', 'ETHUSDT']);
+});
+
+test('market cap lookup handles aliases and 1000-prefixes', () => {
+  const map = universeApi.marketCapMapFromList([
+    { symbol: 'BTT', marketCap: 363927927, mcapRank: 120 },
+    { symbol: 'CHEEMS', marketCap: 52905564, mcapRank: 293 },
+    { symbol: '1000SATS', marketCap: 100, mcapRank: 593 },
+    { symbol: 'SATS', marketCap: 200, mcapRank: 591 },
+  ]);
+  assert.equal(universeApi.lookupMarketCap('BTTC', map).mcapRank, 120);
+  assert.equal(universeApi.lookupMarketCap('1000CHEEMS', map).mcapRank, 293);
+  assert.equal(universeApi.lookupMarketCap('1000SATS', map).mcapRank, 593); // خودش اول
+  assert.equal(universeApi.lookupMarketCap('NOPE', map), null);
+});
+
+test('paprika and coingecko payloads parse into the same mcap list', () => {
+  const p = universeApi.paprikaList([{ symbol: 'BTC', rank: 1, quotes: { USD: { market_cap: 10 } } }]);
+  assert.deepEqual(p, [{ symbol: 'BTC', marketCap: 10, mcapRank: 1 }]);
+  const g = universeApi.coingeckoList([{ symbol: 'btc', market_cap: 10, market_cap_rank: 1 }]);
+  assert.deepEqual(g, [{ symbol: 'btc', marketCap: 10, mcapRank: 1 }]);
+});
+
+test('universe handler rejects a bad ranking without network', async () => {
+  const res = mockRes();
+  await universeApi({ method: 'GET', query: { limit: '50', rank: 'banana' } }, res);
+  assert.equal(res.statusCode, 400);
+});
+
 test('fmtVolume compacts USDT volumes', () => {
   const fmtVolume = ctx.$('fmtVolume');
   assert.equal(fmtVolume(1282613405), '1.28B');
@@ -81,6 +130,14 @@ test('fmtVolume compacts USDT volumes', () => {
   assert.equal(fmtVolume(850123), '850.1K');
   assert.equal(fmtVolume(999), '999');
   assert.equal(fmtVolume(null), '—');
+});
+
+test('fmtMarketCap shows dollars and trillions', () => {
+  const fmtMarketCap = ctx.$('fmtMarketCap');
+  assert.equal(fmtMarketCap(947675856609), '$947.68B');
+  assert.equal(fmtMarketCap(1920000000000), '$1.92T');
+  assert.equal(fmtMarketCap(52905564), '$52.9M');
+  assert.equal(fmtMarketCap(null), '—');
 });
 
 test('scanEntries carries rank/volume, reports progress, sorts matched first', async () => {
@@ -132,6 +189,44 @@ test('screener CSV and HTML carry rank and volume', async () => {
   assert.ok(html.includes('رتبهٔ حجمی'));
   assert.ok(html.includes('1.28B'));
   assert.ok(html.includes('۲۰۰ جفت USDT') || html.includes('200 جفت USDT'));
+});
+
+test('mcap scan carries market cap into CSV and HTML', async () => {
+  const scanEntries = ctx.$('scanEntries');
+  const result = await scanEntries(fx.rulesets.roc_above_own_ma,
+    [{ symbol: 'BTCUSDT', rank: 1, volumeRank: 1, mcapRank: 1, marketCap: 947675856609, price: 100, change24h: 1.5, volume: 1282613405 }],
+    '1D', 'live', async () => candles, async () => null,
+    { universe: { limit: 200, total: 390, ranking: 'mcap', source: 'coinpaprika' } });
+  const row = result.rows[0];
+  assert.equal(row.marketCap, 947675856609);
+  assert.equal(row.mcapRank, 1);
+  assert.equal(row.volumeRank, 1);
+  const csv = ctx.$('scanCsv')(result);
+  assert.ok(csv.includes('market_cap_usd'));
+  assert.ok(csv.includes('947675856609'));
+  assert.ok(csv.includes(',mcap,'));
+  const html = ctx.$('scanHtmlReport')(result);
+  assert.ok(html.includes('رتبهٔ ارزش بازار'));
+  assert.ok(html.includes('$947.68B'));
+  assert.ok(html.includes('برتر ارزش بازار'));
+  assert.ok(html.includes('CoinPaprika'));
+});
+
+test('universe handler returns a live market-cap ranked USDT universe', async () => {
+  const res = mockRes();
+  await universeApi({ method: 'GET', query: { limit: '50', rank: 'mcap' } }, res);
+  assert.equal(res.statusCode, 200);
+  assert.equal(res.body.success, true);
+  assert.equal(res.body.data.ranking, 'mcap');
+  assert.ok(['coinpaprika', 'coingecko'].includes(res.body.data.source));
+  assert.equal(res.body.data.rows.length, 50);
+  assert.equal(res.body.data.rows[0].symbol, 'BTCUSDT');
+  assert.equal(res.body.data.rows[0].rank, 1);
+  assert.ok(res.body.data.rows[0].marketCap > res.body.data.rows[1].marketCap);
+  assert.ok(res.body.data.rows.every(r => r.marketCap > 0));
+  assert.ok(res.body.data.rows.every(r => Number.isFinite(r.volumeRank)));
+  const bases = res.body.data.rows.map(r => r.base);
+  assert.ok(!bases.includes('USDC') && !bases.includes('NVDAB') && !bases.includes('U'));
 });
 
 test('universe handler returns a live ranked USDT universe', async () => {
