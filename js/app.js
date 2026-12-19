@@ -745,7 +745,7 @@ $('manualSave').addEventListener('click', () => {
   $('manualMsg').textContent = 'ذخیره شد ✓ (' + getManualSymbols().length + ' ارز)';
 });
 $('backupDl').addEventListener('click', () => {
-  download('nobitex-scan-profiles-backup.json', exportProfilesJson(), 'application/json;charset=utf-8');
+  download('scan-profiles-backup.json', exportProfilesJson(), 'application/json;charset=utf-8');
   $('backupMsg').textContent = 'پشتیبان دانلود شد ✓';
 });
 $('backupFile').addEventListener('change', async e => {

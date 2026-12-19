@@ -1,4 +1,4 @@
-// js/report.js — خروجی CSV و گزارش HTML اسکن (معادل write_scan_csv / write_scan_report از v5.8)
+// js/report.js — خروجی CSV و گزارش HTML اسکن
 
 function _csvCell(v) {
   const s = v === null || v === undefined ? '' : String(v);
@@ -113,11 +113,11 @@ function scanHtmlReport(result) {
     + '.kpi{background:#fff;border:1px solid #dbe3f0;border-radius:12px;padding:10px 16px;min-width:140px}'
     + '.kpi b{display:block;font-size:22px}.kpi span{color:#5b6b85;font-size:13px}'
     + '.card{background:#fff;border:1px solid #dbe3f0;border-radius:12px;padding:14px 18px;margin:12px 0}'
-    + '.tablewrap{overflow-x:auto;background:#fff;border:1px solid #dbe3f0;border-radius:12px}'
+    + '.tablewrap{overflow:auto;max-height:62vh;background:#fff;border:1px solid #dbe3f0;border-radius:12px;scrollbar-gutter:stable}'
     + 'table{border-collapse:collapse;min-width:720px;width:100%}th,td{border-bottom:1px solid #e6ecf5;padding:8px 10px;text-align:center;white-space:nowrap}'
-    + 'th{background:#eef3fb}tr.matched{background:#e9f9ee}'
+    + 'th{background:#eef3fb}thead th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 #dbe3f0}tr.matched{background:#e9f9ee}'
     + '.badge{border-radius:999px;padding:2px 10px;font-size:13px}.badge.ok{background:#d9f5e3;color:#14532d}.badge.no{background:#f1f5f9;color:#64748b}'
-    + '@media print{body{background:#fff}.card,.tablewrap{break-inside:avoid}}'
+    + '@media print{body{background:#fff}.card{break-inside:avoid}.tablewrap{max-height:none;overflow:visible}}'
     + '</style></head><body>'
     + '<div class="hero"><h1>اسکن دستی — نتیجهٔ شرط‌ها روی لیست ارزها</h1>'
     + '<p>این گزارش می‌گوید کدام ارزها همین حالا همهٔ شرط‌های انتخابی تو را دارند. اول خلاصه، بعد جدول همهٔ ارزها (مطابق‌ها اول و سبز)، و در پایان دلیل هر ارز شرط‌به‌شرط.</p></div>'
@@ -143,7 +143,7 @@ function scanHtmlReport(result) {
     + (isScreener ? (isMcap
       ? '<li>«رتبهٔ ارزش بازار» رتبهٔ جهانی ارز بر اساس ارزش بازار است (۱ یعنی بزرگ‌ترین، بیت‌کوین)؛ انتخاب اسکرینر ارزهای برترِ جفت‌های USDT بایننس بر اساس همین ارزش بازار است. «ارزش بازار» به دلار و «حجم ۲۴ساعته» حجم بایننس به USDT است.</li>'
       : '<li>«رتبهٔ حجمی» رتبهٔ ارز در جفت‌های USDT بایننس بر اساس حجم ۲۴ ساعته است (۱ یعنی پرحجم‌ترین)؛ «حجم ۲۴ساعته» همان حجم به USDT است و «تغییر ۲۴ساعته» تغییر قیمت در ۲۴ ساعت گذشته.</li>') : '')
-    + '<li>ستون‌های بعد از «شرط برقرار» مقدار اندیکاتورهاست: اسم اندیکاتور بالای ستون و مقدار هر ارز زیر آن. علاوه بر اندیکاتورهای شرط‌ها، ستون‌های BB_UPPER/BB_MID/BB_LOWER/BB_WIDTH٪ و DONCHIAN_UPPER/DONCHIAN_BASIS/DONCHIAN_LOWER/DONCHIAN_WIDTH٪ همیشه هستند (دورهٔ ۲۰ و ضریب ۲) و ATR٪(14) آخرین ستون است؛ اگر پروفایل خودش BB یا دونچین با دورهٔ دیگری داشته باشد، آن دوره ستون جدا می‌گیرد و ستون تکراری ساخته نمی‌شود. «—» یعنی برای آن ارز دادهٔ کافی برای آن اندیکاتور نبوده است. در جدول‌های پهن، جدول را به چپ و راست بکش تا همهٔ ستون‌ها دیده شوند.</li>'
+    + '<li>ستون‌های بعد از «شرط برقرار» مقدار اندیکاتورهاست: اسم اندیکاتور بالای ستون و مقدار هر ارز زیر آن. علاوه بر اندیکاتورهای شرط‌ها، ستون‌های BB_UPPER/BB_MID/BB_LOWER/BB_WIDTH٪ و DONCHIAN_UPPER/DONCHIAN_BASIS/DONCHIAN_LOWER/DONCHIAN_WIDTH٪ همیشه هستند (دورهٔ ۲۰ و ضریب ۲) و ATR٪(14) آخرین ستون است؛ اگر پروفایل خودش BB یا دونچین با دورهٔ دیگری داشته باشد، آن دوره ستون جدا می‌گیرد و ستون تکراری ساخته نمی‌شود. «—» یعنی برای آن ارز دادهٔ کافی برای آن اندیکاتور نبوده است. جدول داخل قاب خودش اسکرول می‌شود: با نوار عمودی در لیست بالا و پایین برو و با نوار افقی پایینِ قاب ستون‌ها را چپ و راست کن؛ سرستون‌ها بالای قاب ثابت می‌مانند.</li>'
     + '<li>در بخش «توضیح هر ارز»، هر شرط یک ردیف دارد: ✓ یعنی برقرار است و ✗ یعنی برقرار نیست؛ عددهای هر ردیف دلیلش را نشان می‌دهند.</li>'
     + '<li>اسکن فقط مشاهده است: هیچ موقعیتی باز نمی‌کند؛ فعال‌سازی همین شرط‌ها در پیپر همچنان بک‌تست می‌خواهد.</li>'
     + '</ul></section>'

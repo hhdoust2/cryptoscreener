@@ -1,4 +1,4 @@
-"""Generate JS parity fixtures from the NobitexTrader v5.8 Python engine.
+"""Generate JS parity fixtures from the desktop Python reference engine.
 
 Run: python3 tests/gen_fixtures.py
 Writes tests/fixtures/parity.json with deterministic candles, indicator
