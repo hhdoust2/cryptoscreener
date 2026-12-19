@@ -289,7 +289,13 @@ function renderScanTable(result) {
       '<td>' + pctHtml(r.change24h) + '</td>',
       '<td>' + r.passed + '/' + r.total + '</td>',
     ];
-    cells.push(...indCols.map(c => '<td dir="ltr">' + esc(fmtIndicatorValue(c, values[c])) + '</td>'));
+    cells.push(...indCols.map(c => {
+      const mark = (r.marks || {})[c];
+      const passed = !!(mark && mark.ok.length && !mark.fail.length);
+      return '<td dir="ltr"' + (passed ? ' class="cond-ok"' : '')
+        + (mark ? ' title="' + esc(markTitleFa(mark)) + '"' : '')
+        + '>' + esc(fmtIndicatorValue(c, values[c])) + '</td>';
+    }));
     return '<tr data-symbol="' + esc(r.symbol) + '" class="' + (r.matched ? 'matched' : '') + '">' + cells.join('') + '</tr>';
   }).join('');
   $('scanTable').innerHTML = '<thead><tr>' + head + '</tr></thead><tbody>'

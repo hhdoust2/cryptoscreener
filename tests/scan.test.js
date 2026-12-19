@@ -121,6 +121,55 @@ test('same-period BB/Donchian condition does not duplicate its column', () => {
   assert.ok(!cols.some(c => c.includes('دونچین')), 'no Persian Donchian header: ' + cols.join(','));
 });
 
+test('indicator marks: passed conditions mark their columns (v1.4.2)', () => {
+  const scanSymbol = ctx.$('scanSymbol');
+  const passedIndicatorLabels = ctx.$('passedIndicatorLabels');
+  const rs = fx.rulesets.rsi_cross_50_and_close_gt_ema20;
+  const last = candles[candles.length - 1];
+  const row = scanSymbol('BTCUSDT', candles, rs, '1D', 'live', 123.4, last.t + 90000);
+  // Condition 1: RSI crosses above 50; the number side has no column.
+  assert.deepEqual([...row.marks['RSI(14)'].ok], [1]);
+  assert.deepEqual([...row.marks['RSI(14)'].fail], []);
+  // Condition 2 is two-sided (close > EMA(20)): both columns are marked.
+  assert.deepEqual([...row.marks['قیمت بسته‌شدن'].ok], [2]);
+  assert.deepEqual([...row.marks['EMA(20)'].ok], [2]);
+  const passed = passedIndicatorLabels(row.marks);
+  assert.ok(passed.includes('RSI(14)') && passed.includes('EMA(20)'));
+  // Always-on columns without a condition are never marked.
+  assert.ok(!('ATR٪(14)' in row.marks));
+  assert.ok(!('BB_UPPER(20,2)' in row.marks));
+  assert.equal(ctx.$('markTitleFa')(row.marks['RSI(14)']), 'شرط 1 ✓');
+});
+
+test('indicator marks: one failed condition keeps the cell unmarked (v1.4.2)', () => {
+  const scanSymbol = ctx.$('scanSymbol');
+  const passedIndicatorLabels = ctx.$('passedIndicatorLabels');
+  const rs = {
+    mode: 'combined', logic: 'AND', timeframe: '1D', candle_mode: 'live',
+    conditions: [
+      { left: { kind: 'indicator', name: 'RSI', params: { period: 14 } }, op: 'gt', right: { kind: 'number', value: 50 } },
+      { left: { kind: 'indicator', name: 'RSI', params: { period: 14 } }, op: 'lt', right: { kind: 'number', value: 40 }, join: 'AND' },
+    ],
+  };
+  const last = candles[candles.length - 1];
+  const row = scanSymbol('BTCUSDT', candles, rs, '1D', 'live', null, last.t + 90000);
+  // The fixture's last bar crossed RSI above 50: gt 50 passes, lt 40 fails.
+  assert.equal(row.passed, 1);
+  assert.deepEqual([...row.marks['RSI(14)'].ok], [1]);
+  assert.deepEqual([...row.marks['RSI(14)'].fail], [2]);
+  assert.ok(!passedIndicatorLabels(row.marks).includes('RSI(14)'));
+  assert.equal(ctx.$('markTitleFa')(row.marks['RSI(14)']), 'شرط 1 ✓، شرط 2 ✗');
+});
+
+test('indicator marks: Donchian condition marks the always-on column label (v1.4.2)', () => {
+  const scanSymbol = ctx.$('scanSymbol');
+  const rs = fx.rulesets.close_cross_donchian_upper;
+  const last = candles[candles.length - 1];
+  const row = scanSymbol('BTCUSDT', candles, rs, '1D', 'live', null, last.t + 90000);
+  assert.ok('DONCHIAN_UPPER(20)' in row.marks);
+  assert.ok(!Object.keys(row.marks).some(k => k.includes('دونچین')));
+});
+
 test('CSV and HTML exports carry per-indicator columns', async () => {
   const scanSymbols = ctx.$('scanSymbols');
   const result = await scanSymbols(fx.rulesets.roc_above_own_ma, ['BTCUSDT'], '1D', 'live', async () => candles, async () => 1);
@@ -132,6 +181,9 @@ test('CSV and HTML exports carry per-indicator columns', async () => {
   assert.ok(csv.includes('BB_UPPER(20,2)'));
   assert.ok(csv.includes('DONCHIAN_WIDTH٪(20)'));
   assert.ok(csv.includes('BTCUSDT,,yes'));
+  // v1.4.2: CSV names the passed indicators; the HTML table colours their cells.
+  assert.ok(csv.includes('passed_indicators'));
+  assert.ok(csv.includes('ROC(30);'));
   const html = ctx.$('scanHtmlReport')(result);
   assert.ok(html.includes('dir="rtl"'));
   assert.ok(html.includes('ROC(30)'));
@@ -139,4 +191,7 @@ test('CSV and HTML exports carry per-indicator columns', async () => {
   assert.ok(html.includes('<th>DONCHIAN_BASIS(20)</th>'));
   assert.ok(html.includes('پروفایل اصلی'));
   assert.ok(html.includes('✓ مطابق'));
+  assert.ok(html.includes('class="cond-ok"'));
+  assert.ok(html.includes('title="شرط 1 ✓"'));
+  assert.ok(html.includes('td.cond-ok{'));
 });

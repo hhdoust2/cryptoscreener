@@ -100,6 +100,10 @@ thead th { position: sticky; top: 0; z-index: 2; box-shadow: 0 1px 0 var(--borde
 tbody tr { cursor: pointer; }
 tbody tr:hover { background: rgba(34, 197, 94, .07); }
 tr.matched { background: rgba(34, 197, 94, .13); }
+/* سلول سبز پررنگ: همهٔ شرط‌های همان اندیکاتور برای این ارز برقرار است (v1.4.2)؛
+   روی ردیف سبزِ ارزهای مطابق هم باید جدا دیده شود */
+td.cond-ok { background: rgba(34, 197, 94, .42); color: #f0fdf4; font-weight: bold; box-shadow: inset 0 0 0 1px rgba(74, 222, 128, .55); }
+.cond-swatch { display: inline-block; width: 14px; height: 14px; border-radius: 4px; vertical-align: -2px; background: rgba(34, 197, 94, .42); box-shadow: inset 0 0 0 1px rgba(74, 222, 128, .55); }
 tr.selected { outline: 2px solid var(--accent); outline-offset: -2px; }
 .badge { border-radius: 999px; padding: 1px 10px; font-size: 13px; }
 .badge.ok { background: #14532d; color: #bbf7d0; }

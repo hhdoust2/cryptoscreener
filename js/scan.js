@@ -173,6 +173,39 @@ function indicatorValues(ruleset, details, candles) {
   return values;
 }
 
+// نشانهٔ هر ستون جدول برای یک ارز: کدام شرط‌های مؤثر از آن ستون استفاده
+// کرده‌اند و کدام برقرارند (v1.4.2). کلیدها همان برچسب‌های tableLabel
+// هستند تا دقیقاً روی ستون‌های values بنشینند؛ سمت عددی شرط ستون ندارد.
+// سلول وقتی سبز می‌شود که دست‌کم یک شرط از آن ستون استفاده کرده باشد و
+// همهٔ شرط‌هایش برقرار باشند؛ ستون‌های همیشگی بدون شرط نشانه نمی‌گیرند.
+function indicatorConditionMarks(ruleset, details) {
+  const marks = {};
+  const conds = effectiveConditions(ruleset);
+  conds.forEach((cond, i) => {
+    const ok = !!(details[i] && details[i].ok);
+    ['left', 'right'].forEach(side => {
+      const spec = cond[side] || {};
+      if (spec.kind === 'number') return;
+      const label = tableLabel(spec);
+      if (!marks[label]) marks[label] = { ok: [], fail: [] };
+      const bucket = ok ? marks[label].ok : marks[label].fail;
+      if (!bucket.includes(i + 1)) bucket.push(i + 1);
+    });
+  });
+  return marks;
+}
+
+function passedIndicatorLabels(marks) {
+  return Object.keys(marks || {}).filter(label => marks[label].ok.length && !marks[label].fail.length);
+}
+
+// متن راهنمای روی سلول: «شرط 1 ✓، شرط 2 ✗» (شماره‌ها مثل فهرست جزئیات ارز)
+function markTitleFa(mark) {
+  if (!mark) return '';
+  return mark.ok.map(n => 'شرط ' + n + ' ✓')
+    .concat(mark.fail.map(n => 'شرط ' + n + ' ✗')).join('، ');
+}
+
 function scanSymbol(symbol, rawCandles, ruleset, timeframe, candleMode, livePrice, nowSec) {
   const scanRuleset = JSON.parse(JSON.stringify(ruleset || {}));
   scanRuleset.timeframe = timeframe;
@@ -183,7 +216,7 @@ function scanSymbol(symbol, rawCandles, ruleset, timeframe, candleMode, livePric
     price: null, live_price: livePrice === undefined ? null : livePrice,
     change_pct: null, candle_time: null, n_candles: candles.length,
     passed: 0, total: effectiveConditions(scanRuleset).length,
-    details: [], values: {}, explanations: [], summary_fa: '',
+    details: [], values: {}, marks: {}, explanations: [], summary_fa: '',
   };
   if (candles.length < 2) {
     row.error = 'کندل کافی برای این ارز/تایم‌فریم نیست.';
@@ -202,6 +235,7 @@ function scanSymbol(symbol, rawCandles, ruleset, timeframe, candleMode, livePric
   row.passed = passed;
   row.details = details;
   row.values = indicatorValues(scanRuleset, details, candles);
+  row.marks = indicatorConditionMarks(scanRuleset, details);
   row.explanations = explanations;
   if (fired) {
     row.summary_fa = '✓ مطابق است — ' + passed + ' از ' + row.total + ' شرط برقرار است.';
@@ -258,7 +292,7 @@ async function scanEntries(ruleset, entries, timeframe, candleMode, fetchCandles
           price: null, live_price: entry.price !== undefined ? entry.price : null,
           change_pct: null, candle_time: null,
           n_candles: 0, passed: 0, total: effectiveConditions(scanRuleset).length,
-          details: [], values: {}, explanations: [],
+          details: [], values: {}, marks: {}, explanations: [],
           summary_fa: '✗ داده گرفته نشد: ' + String(exc && exc.message ? exc.message : exc),
         };
       }

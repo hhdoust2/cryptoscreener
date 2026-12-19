@@ -10,7 +10,7 @@ function scanCsv(result) {
   const lines = [];
   lines.push(['symbol', 'rank', 'matched', 'price', 'live_price', 'change_pct',
     'change24h_pct', 'volume24h_usdt', 'ranking', 'volume_rank', 'mcap_rank', 'market_cap_usd',
-    'candle_time_tehran', 'passed', 'total'].concat(indCols)
+    'candle_time_tehran', 'passed', 'total', 'passed_indicators'].concat(indCols)
     .concat(['explanation', 'error', 'profile_name']).map(_csvCell).join(','));
   result.rows.forEach(r => {
     const values = r.values || {};
@@ -25,7 +25,7 @@ function scanCsv(result) {
       r.mcapRank === null || r.mcapRank === undefined ? '' : r.mcapRank,
       r.marketCap === null || r.marketCap === undefined ? '' : Math.round(Number(r.marketCap)),
       r.candle_time ? tehranStr(r.candle_time) : '',
-      r.passed, r.total,
+      r.passed, r.total, passedIndicatorLabels(r.marks).join(';'),
     ].concat(indCols.map(c => (values[c] === null || values[c] === undefined ? '' : values[c])))
       .concat([(r.explanations || []).join(' '), r.error || '', result.profile_name || '']);
     lines.push(row.map(_csvCell).join(','));
@@ -85,7 +85,13 @@ function scanHtmlReport(result) {
       '<td dir="ltr">' + _esc(fmtValue(r.change_pct, 2)) + '</td>',
       '<td>' + r.passed + '/' + r.total + '</td>',
     ];
-    cells.push(...indCols.map(c => '<td dir="ltr">' + _esc(fmtIndicatorValue(c, values[c])) + '</td>'));
+    cells.push(...indCols.map(c => {
+      const mark = (r.marks || {})[c];
+      const passed = !!(mark && mark.ok.length && !mark.fail.length);
+      return '<td dir="ltr"' + (passed ? ' class="cond-ok"' : '')
+        + (mark ? ' title="' + _esc(markTitleFa(mark)) + '"' : '')
+        + '>' + _esc(fmtIndicatorValue(c, values[c])) + '</td>';
+    }));
     return '<tr class="' + (r.matched ? 'matched' : '') + '">' + cells.join('') + '</tr>';
   }).join('\n');
   const details = rows.map(r => {
@@ -116,6 +122,7 @@ function scanHtmlReport(result) {
     + '.tablewrap{overflow:auto;max-height:62vh;background:#fff;border:1px solid #dbe3f0;border-radius:12px;scrollbar-gutter:stable}'
     + 'table{border-collapse:collapse;min-width:720px;width:100%}th,td{border-bottom:1px solid #e6ecf5;padding:8px 10px;text-align:center;white-space:nowrap}'
     + 'th{background:#eef3fb}thead th{position:sticky;top:0;z-index:2;box-shadow:0 1px 0 #dbe3f0}tr.matched{background:#e9f9ee}'
+    + 'td.cond-ok{background:#bbf7d0;color:#14532d;font-weight:bold;box-shadow:inset 0 0 0 1px #4ade80}'
     + '.badge{border-radius:999px;padding:2px 10px;font-size:13px}.badge.ok{background:#d9f5e3;color:#14532d}.badge.no{background:#f1f5f9;color:#64748b}'
     + '@media print{body{background:#fff}.card{break-inside:avoid}.tablewrap{max-height:none;overflow:visible}}'
     + '</style></head><body>'
@@ -134,7 +141,7 @@ function scanHtmlReport(result) {
     + '<li>شرط‌ها: ' + _esc(result.sentence) + '</li>'
     + '<li>منبع داده: Binance (از پروکسی سایت)</li></ul></section>'
     + '<section class="card"><h2>جدول نتیجهٔ اسکن</h2>'
-    + '<p>ستون «وضعیت» نتیجهٔ نهایی است: «✓ مطابق» یعنی همهٔ شرط‌ها برقرارند. ستون «شرط برقرار» نشان می‌دهد از چند شرط، چندتایش برقرار است. بعد از آن هر اندیکاتور ستون خودش را دارد: اسم اندیکاتور بالای ستون است و مقدارش برای هر ارز زیر همان ستون نوشته می‌شود. ستون‌های BB (باندهای بولینگر) و DONCHIAN (کانال دونچین) همیشه در جدول هستند، حتی اگر پروفایل شرطی روی آن‌ها نداشته باشد.</p>'
+    + '<p>ستون «وضعیت» نتیجهٔ نهایی است: «✓ مطابق» یعنی همهٔ شرط‌ها برقرارند. ستون «شرط برقرار» نشان می‌دهد از چند شرط، چندتایش برقرار است. بعد از آن هر اندیکاتور ستون خودش را دارد: اسم اندیکاتور بالای ستون است و مقدارش برای هر ارز زیر همان ستون نوشته می‌شود. سلول سبز پررنگ یعنی همهٔ شرط‌های همان اندیکاتور برای آن ارز برقرار است؛ نشانگر را روی سلول نگه دار تا شمارهٔ شرط‌هایش را با ✓/✗ ببینی. ستون‌های BB (باندهای بولینگر) و DONCHIAN (کانال دونچین) همیشه در جدول هستند، حتی اگر پروفایل شرطی روی آن‌ها نداشته باشد؛ بدون شرط رنگ نمی‌گیرند.</p>'
     + '<div class="tablewrap"><table><thead><tr>' + head + '</tr></thead><tbody>' + body + '</tbody></table></div></section>'
     + '<h2>توضیح هر ارز</h2>' + details
     + '<section class="card"><h2>راهنمای خواندن این گزارش</h2><ul>'
@@ -143,7 +150,7 @@ function scanHtmlReport(result) {
     + (isScreener ? (isMcap
       ? '<li>«رتبهٔ ارزش بازار» رتبهٔ جهانی ارز بر اساس ارزش بازار است (۱ یعنی بزرگ‌ترین، بیت‌کوین)؛ انتخاب اسکرینر ارزهای برترِ جفت‌های USDT بایننس بر اساس همین ارزش بازار است. «ارزش بازار» به دلار و «حجم ۲۴ساعته» حجم بایننس به USDT است.</li>'
       : '<li>«رتبهٔ حجمی» رتبهٔ ارز در جفت‌های USDT بایننس بر اساس حجم ۲۴ ساعته است (۱ یعنی پرحجم‌ترین)؛ «حجم ۲۴ساعته» همان حجم به USDT است و «تغییر ۲۴ساعته» تغییر قیمت در ۲۴ ساعت گذشته.</li>') : '')
-    + '<li>ستون‌های بعد از «شرط برقرار» مقدار اندیکاتورهاست: اسم اندیکاتور بالای ستون و مقدار هر ارز زیر آن. علاوه بر اندیکاتورهای شرط‌ها، ستون‌های BB_UPPER/BB_MID/BB_LOWER/BB_WIDTH٪ و DONCHIAN_UPPER/DONCHIAN_BASIS/DONCHIAN_LOWER/DONCHIAN_WIDTH٪ همیشه هستند (دورهٔ ۲۰ و ضریب ۲) و ATR٪(14) آخرین ستون است؛ اگر پروفایل خودش BB یا دونچین با دورهٔ دیگری داشته باشد، آن دوره ستون جدا می‌گیرد و ستون تکراری ساخته نمی‌شود. «—» یعنی برای آن ارز دادهٔ کافی برای آن اندیکاتور نبوده است. جدول داخل قاب خودش اسکرول می‌شود: با نوار عمودی در لیست بالا و پایین برو و با نوار افقی پایینِ قاب ستون‌ها را چپ و راست کن؛ سرستون‌ها بالای قاب ثابت می‌مانند.</li>'
+    + '<li>ستون‌های بعد از «شرط برقرار» مقدار اندیکاتورهاست: اسم اندیکاتور بالای ستون و مقدار هر ارز زیر آن. سلول سبز پررنگ یعنی همهٔ شرط‌های همان اندیکاتور برای آن ارز برقرار است؛ اگر اندیکاتوری در چند شرط باشد و یکی برقرار نباشد، سلولش سبز نمی‌شود و شمارهٔ شرط‌ها روی خود سلول (با نگه‌داشتن نشانگر) دیده می‌شود. علاوه بر اندیکاتورهای شرط‌ها، ستون‌های BB_UPPER/BB_MID/BB_LOWER/BB_WIDTH٪ و DONCHIAN_UPPER/DONCHIAN_BASIS/DONCHIAN_LOWER/DONCHIAN_WIDTH٪ همیشه هستند (دورهٔ ۲۰ و ضریب ۲) و ATR٪(14) آخرین ستون است؛ اگر پروفایل خودش BB یا دونچین با دورهٔ دیگری داشته باشد، آن دوره ستون جدا می‌گیرد و ستون تکراری ساخته نمی‌شود. «—» یعنی برای آن ارز دادهٔ کافی برای آن اندیکاتور نبوده است. جدول داخل قاب خودش اسکرول می‌شود: با نوار عمودی در لیست بالا و پایین برو و با نوار افقی پایینِ قاب ستون‌ها را چپ و راست کن؛ سرستون‌ها بالای قاب ثابت می‌مانند.</li>'
     + '<li>در بخش «توضیح هر ارز»، هر شرط یک ردیف دارد: ✓ یعنی برقرار است و ✗ یعنی برقرار نیست؛ عددهای هر ردیف دلیلش را نشان می‌دهند.</li>'
     + '<li>اسکن فقط مشاهده است: هیچ موقعیتی باز نمی‌کند؛ فعال‌سازی همین شرط‌ها در پیپر همچنان بک‌تست می‌خواهد.</li>'
     + '</ul></section>'
